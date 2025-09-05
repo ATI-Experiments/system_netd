@@ -245,6 +245,18 @@ void IptablesRestoreController::maybeLogStderr(const std::unique_ptr<IptablesPro
         return;
     }
 
+    if (process->errBuf.find("Extension CONNMARK is not supported") != std::string::npos ||
+        process->errBuf.find("missing kernel module") != std::string::npos) {
+        ALOGW("iptables CONNMARK module not available - this is expected on some kernels:");
+        ALOGW("------- COMMAND -------");
+        ALOGW("%s", command.c_str());
+        ALOGW("------- WARNING -------");
+        ALOGW("%s", process->errBuf.c_str());
+        ALOGW("----------------------");
+        process->errBuf.clear();
+        return; // Don't treat as fatal error
+    }
+
     ALOGE("iptables error:");
     ALOGE("------- COMMAND -------");
     ALOGE("%s", command.c_str());
@@ -342,12 +354,26 @@ int IptablesRestoreController::execute(const IptablesTarget target, const std::s
         output->clear();
     }
 
+    if (command.find("CONNMARK") != std::string::npos) {
+        ALOGW("Executing CONNMARK command - may fail on kernels without conntrack support");
+    }
+
     int res = 0;
     if (target == V4 || target == V4V6) {
-        res |= sendCommand(IPTABLES_PROCESS, command, output);
+        int v4_res = sendCommand(IPTABLES_PROCESS, command, output);
+        if (v4_res != 0 && command.find("CONNMARK") != std::string::npos) {
+            ALOGW("IPv4 CONNMARK command failed - continuing without it");
+            v4_res = 0; // Treat as success
+        }
+        res |= v4_res;
     }
     if (target == V6 || target == V4V6) {
-        res |= sendCommand(IP6TABLES_PROCESS, command, output);
+        int v6_res = sendCommand(IP6TABLES_PROCESS, command, output);
+        if (v6_res != 0 && command.find("CONNMARK") != std::string::npos) {
+            ALOGW("IPv6 CONNMARK command failed - continuing without it");
+            v6_res = 0; // Treat as success
+        }
+        res |= v6_res;
     }
     return res;
 }

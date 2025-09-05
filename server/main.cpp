@@ -141,10 +141,11 @@ int main() {
     }
 
     if (libnetd_updatable_init(cg2_path.c_str())) {
-        ALOGE("libnetd_updatable_init failed");
-        //exit(1);
+        ALOGW("libnetd_updatable_init failed - continuing anyway");
+        // Don't exit, just continue
+    } else {
+        gLog.info("libnetd_updatable_init success");
     }
-    gLog.info("libnetd_updatable_init success");
 
     NetlinkManager *nm = NetlinkManager::Instance();
     if (nm == nullptr) {
@@ -165,14 +166,15 @@ int main() {
     {
         auto result = makeNFLogListener();
         if (!isOk(result)) {
-            ALOGE("Unable to create NFLogListener: %s", toString(result).c_str());
-            exit(1);
-        }
-        logListener = std::move(result.value());
-        auto status = gCtls->wakeupCtrl.init(logListener.get());
-        if (!isOk(status)) {
-            gLog.error("Unable to init WakeupController: %s", toString(status).c_str());
-            // We can still continue without wakeup packet logging.
+            ALOGW("Unable to create NFLogListener: %s - continuing anyway", toString(result).c_str());
+            logListener = nullptr; // Set to null instead of exiting
+        } else {
+            logListener = std::move(result.value());
+            auto status = gCtls->wakeupCtrl.init(logListener.get());
+            if (!isOk(status)) {
+                gLog.error("Unable to init WakeupController: %s", toString(status).c_str());
+                // We can still continue without wakeup packet logging.
+            }
         }
     }
 
